@@ -138,11 +138,6 @@
         <div class="panel-label">Assessment</div>
         <textarea id="assessment" placeholder="64M&#10;&#10;# AMD&#10;- OD wet, recommend anti-VEGF&#10;- OS intermediate dry&#10;&#10;# Diabetes&#10;- diagnosed 2005&#10;- last A1c 7.3&#10;- OD mild NPDR no DME&#10;- OS mild NPDR no DME&#10;&#10;# PVD OU&#10;- no breaks on SDE"></textarea>
         <div class="controls">
-          <button class="mic-btn" id="micBtn" onclick="toggleMic()">
-            <span class="mic-dot"></span>
-            <span id="micLabel">Record</span>
-            <span class="rec-timer" id="timer">0:00</span>
-          </button>
           <button class="btn-primary" id="generateBtn" onclick="generate()">Generate plan ↗</button>
           <button onclick="clearAll()">Clear</button>
         </div>
@@ -182,11 +177,6 @@
         <div class="panel-label">Assessment</div>
         <textarea id="est-assessment" placeholder="64F&#10;&#10;# AMD&#10;- OD wet AMD, on Avastin q5w&#10;- OS intermediate dry AMD&#10;&#10;# T2DM&#10;- diagnosed 2005&#10;- last A1c 7.8&#10;- OD moderate NPDR no DME&#10;- OS moderate NPDR no DME"></textarea>
         <div class="controls">
-          <button class="mic-btn" id="estMicBtn" onclick="toggleEstMic()">
-            <span class="mic-dot"></span>
-            <span id="estMicLabel">Record</span>
-            <span class="rec-timer" id="estTimer">0:00</span>
-          </button>
           <button class="btn-primary" id="estGenerateBtn" onclick="generateEst()">Generate note ↗</button>
           <button onclick="clearEst()">Clear</button>
         </div>
@@ -213,7 +203,7 @@
           </div>
         </div>
         <div class="output-actions" id="estOutputActions" style="display:none;">
-          <button onclick="optimizeNote()">Optimize phrasing ↺</button>
+          <button class="btn-primary" onclick="optimizeNote()">Optimize phrasing ↺</button>
           <button onclick="copyEstPlan()">Copy note</button>
           <button onclick="copyEstAll()">Copy all</button>
         </div>
@@ -226,7 +216,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const SYSTEM_PROMPT = `You are a retina specialist clinical documentation assistant. Generate a minimal, consistently formatted clinical note from the specialist's assessment input.
+    const SYSTEM_PROMPT = `You are a retina specialist clinical documentation assistant. Generate a concise, consistently formatted clinical note from the specialist's assessment input.
 
 OUTPUT FORMAT — follow exactly:
 
@@ -249,7 +239,7 @@ Return in X weeks
 GENERAL RULES:
 - First line is always age + sex (e.g. "64M" or "78F")
 - Each problem is a # header, findings as concise bullet points
-- Keep everything minimal — match the brevity of the input
+- Keep the note concise; slightly fuller wording is acceptable where it improves clarity, but never add findings, history or discussions not supported by the input or the rules below
 - Do not invent findings not present in the input
 - Use standard abbreviations: OD, OS, OU, AMD, CNV, NPDR, DME, PDR, PVD, ERM, FTMH, CRVO, BRVO, CME, NV, SDE, PRN, PCP, LRP, PRP, PPV, MP, IOI, IOP, VA, CF, HM, LP, RD, VH, RBA, FP, OP, BP, BG
 - If the input contains a social history section labelled "SH:" or "# SH" or "Social history", reproduce it VERBATIM in the note under the heading "# SH" — do not paraphrase, summarise, or alter any wording
@@ -257,6 +247,11 @@ GENERAL RULES:
   "- first [drug] [date]"
   "- s/p [drug] [date] with [clinical status] ([X] weeks ago)"
   Calculate weeks by comparing the provided date to TODAY_DATE. Round to nearest whole week.
+
+IMAGING RULE (new patient) - applies to the note, the E/M justification and the billing section:
+- By default, fundus photography and OCTA were obtained: write "Multimodal imaging (fundus photography and OCTA) was reviewed"
+- If the input states which imaging was obtained, name only that imaging. If it is OCTA alone, write "OCTA was reviewed" and do not use the word "multimodal"
+- Only suggest imaging CPT codes for imaging obtained under this rule
 
 DIAGNOSIS-SPECIFIC NOTE FORMAT:
 
@@ -396,16 +391,15 @@ PLAN SECTION RULES — apply these automatically based on what is in the assessm
 After the main note body (after "Return in X weeks"), add the E/M justification as follows:
 
 E/M level: [determined as below]
-[IMPORTANT: If the user's input contains "MDM level 3" or "MDM3", bill at 99204 and write the justification accordingly. If the input contains "MDM level 4" or "MDM4", bill at 99205 and write the justification accordingly. Otherwise, determine the level automatically using these thresholds:
+[IMPORTANT: If the user's input contains "MDM level 3" or "MDM3", bill at 99204 and write the justification accordingly. If the input contains "MDM level 4" or "MDM4", bill at 99205 and write the justification accordingly. Also bill level 5 if the input says "level 5", "99205" or "99215" (use the code for this visit type). Otherwise, determine the level automatically, never above level 4, using these thresholds:
 99202: Straightforward MDM — one self-limited or minor problem
 99203: Low complexity — one stable chronic illness, low risk management
 99204: Moderate complexity — one or more chronic illnesses with exacerbation, prescription drug management
-99205: High complexity — one or more chronic illnesses with severe exacerbation or new problem with uncertain prognosis, high risk management (surgery, intensive drug monitoring)
+99205: NEVER choose automatically. Use only if the input explicitly says "level 5", "99205", "MDM level 4" or "MDM4". Otherwise the highest level allowed is 99204, even for surgical decisions or severe disease
 Output as: "E/M level: [code]" followed by a 2-3 sentence paragraph defending the chosen level.
 
 When AMD is present, the justification MUST reference one or more of the following as appropriate:
 - OCTA reviewed and interpreted independently by the treating physician
-- Multimodal imaging reviewed including OCTA and/or fundus photography
 - New or established diagnosis of neovascular AMD representing a chronic condition with high risk of progression
 - Initiation or continuation of anti-VEGF therapy representing prescription drug management with monitoring
 - Independent interpretation of imaging data informing treatment decision
@@ -421,7 +415,7 @@ When diabetes/diabetic retinopathy is present, the justification MUST reference 
 - Patient counseled on critical importance of follow-up given risk of permanent vision loss if lost to follow-up
 
 For all retina patients, also consider referencing:
-- Independent review and interpretation of diagnostic imaging (OCTA, fundus photography, fluorescein angiography if performed)
+- Independent review and interpretation of diagnostic imaging (name only the imaging allowed by the IMAGING RULE)
 - Number and complexity of problems addressed at this encounter
 - High risk of management given potential for irreversible vision loss
 
@@ -445,7 +439,6 @@ Billing note: [any flags, caveats, or documentation requirements]
 
 Output ONLY the note, E/M justification, and billing section. No preamble, no explanation.`;
 
-    let mediaRecorder = null, audioChunks = [], isRecording = false, timerInterval = null, seconds = 0;
 
     window.addEventListener('load', () => {
       const saved = localStorage.getItem('retina_api_key');
@@ -468,61 +461,11 @@ Output ONLY the note, E/M justification, and billing section. No preamble, no ex
 
     function getKey() { return localStorage.getItem('retina_api_key') || document.getElementById('apiKey').value.trim(); }
 
-    async function toggleMic() {
-      if (!isRecording) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          mediaRecorder = new MediaRecorder(stream);
-          audioChunks = [];
-          mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-          mediaRecorder.onstop = async () => {
-            stream.getTracks().forEach(t => t.stop());
-            setStatus(true, 'Transcribing...');
-            const blob = new Blob(audioChunks, { type: 'audio/webm' });
-            const reader = new FileReader();
-            reader.onload = async () => {
-              const b64 = reader.result.split(',')[1];
-              const key = getKey();
-              if (!key) { setStatus(false, 'Add your API key above first.'); return; }
-              try {
-                const res = await fetch('https://api.anthropic.com/v1/messages', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-                  body: JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 500, messages: [{ role: 'user', content: [
-                    { type: 'text', text: 'Transcribe this retina specialist clinical dictation verbatim. Return only the transcription, no preamble.' },
-                    { type: 'image', source: { type: 'base64', media_type: 'audio/webm', data: b64 } }
-                  ]}]})
-                });
-                const data = await res.json();
-                const t = (data.content||[]).map(x=>x.text||'').join('');
-                const cur = document.getElementById('assessment').value;
-                document.getElementById('assessment').value = cur ? cur + '\n' + t : t;
-                setStatus(false, 'Transcription added.');
-              } catch(e) { setStatus(false, 'Transcription failed — please type your assessment.'); }
-            };
-            reader.readAsDataURL(blob);
-          };
-          mediaRecorder.start();
-          isRecording = true; seconds = 0;
-          document.getElementById('micBtn').classList.add('recording');
-          document.getElementById('micLabel').textContent = 'Stop';
-          document.getElementById('timer').classList.add('visible');
-          timerInterval = setInterval(() => {
-            seconds++;
-            const m = Math.floor(seconds/60), s = seconds%60;
-            document.getElementById('timer').textContent = m+':'+(s<10?'0':'')+s;
-          }, 1000);
-        } catch(e) { setStatus(false, 'Microphone access denied.'); }
-      } else {
-        clearInterval(timerInterval);
-        mediaRecorder.stop();
-        isRecording = false;
-        document.getElementById('micBtn').classList.remove('recording');
-        document.getElementById('micLabel').textContent = 'Record';
-        document.getElementById('timer').classList.remove('visible');
-        setStatus(false, '');
-      }
+    const LEVEL5_REQUEST = /\blevel\s*5\b|\b992[01]5\b|\bMDM\s*(level\s*)?4\b/i;
+    function unrequestedLevel5(input, output) {
+      return !LEVEL5_REQUEST.test(input) && /\b992[01]5\b/.test(output);
     }
+    const LEVEL5_WARNING = 'Warning: this note mentions a level 5 code you did not request. Check before use.';
 
     async function generate() {
       const assessment = document.getElementById('assessment').value.trim();
@@ -541,18 +484,18 @@ Output ONLY the note, E/M justification, and billing section. No preamble, no ex
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 1500, system: systemWithDate, messages: [{ role: 'user', content: assessment }] })
+          body: JSON.stringify({ model: 'claude-sonnet-5-5', thinking: { type: 'between_tools' }, output_config: { effort: 'medium' }, max_tokens: 4000, system: systemWithDate, messages: [{ role: 'user', content: assessment }] })
         });
         const data = await res.json();
         if (data.error) { setStatus(false, 'API error: ' + data.error.message); btn.disabled = false; return; }
-        const full = (data.content||[]).map(b=>b.text||'').join('');
+        const full = (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
         const parts = full.split('---BILLING---');
         document.getElementById('planText').textContent = parts[0].trim();
         document.getElementById('billingText').textContent = parts[1] ? parts[1].trim() : '';
         document.getElementById('planOut').style.display = 'block';
         document.getElementById('outputActions').style.display = 'flex';
         renderCPT(parts[0]);
-        setStatus(false, '');
+        setStatus(false, data.stop_reason === 'max_tokens' ? 'Warning: output was cut off. Check the note and billing before use.' : unrequestedLevel5(assessment, full) ? LEVEL5_WARNING : '');
       } catch(e) { setStatus(false, 'Request failed — check your API key and connection.'); }
       btn.disabled = false;
     }
@@ -661,7 +604,7 @@ Output ONLY the note, E/M justification, and billing section. No preamble, no ex
 
 
     // ── ESTABLISHED PATIENT SYSTEM PROMPT ──────────────────────────────────
-    const EST_SYSTEM_PROMPT = `You are a retina specialist clinical documentation assistant. Generate a minimal, consistently formatted established patient clinical note from the specialist's assessment input.
+    const EST_SYSTEM_PROMPT = `You are a retina specialist clinical documentation assistant. Generate a concise, consistently formatted established patient clinical note from the specialist's assessment input.
 
 OUTPUT FORMAT — follow exactly:
 
@@ -682,17 +625,16 @@ Plan:
 Return in X weeks
 
 E/M level: [determined as below]
-[IMPORTANT: If the user's input contains "MDM level 3" or "MDM3", bill at 99214 and write the justification accordingly. If the input contains "MDM level 4" or "MDM4", bill at 99215 and write the justification accordingly. Otherwise, determine the level automatically using these thresholds:
+[IMPORTANT: If the user's input contains "MDM level 3" or "MDM3", bill at 99214 and write the justification accordingly. If the input contains "MDM level 4" or "MDM4", bill at 99215 and write the justification accordingly. Also bill level 5 if the input says "level 5", "99205" or "99215" (use the code for this visit type). Otherwise, determine the level automatically, never above level 4, using these thresholds:
 99211: Minimal — no physician presence required, simple problem
 99212: Straightforward — one self-limited problem, minimal data, minimal risk
 99213: Low complexity — one stable chronic illness or two self-limited problems, low risk management
 99214: Moderate complexity — one or more chronic illnesses with exacerbation or progression, moderate risk (prescription drug management)
-99215: High complexity — one or more chronic illnesses with severe exacerbation, or new problem with uncertain prognosis, high risk management (decision for surgery, drug therapy requiring intensive monitoring)
+99215: NEVER choose automatically. Use only if the input explicitly says "level 5", "99215", "MDM level 4" or "MDM4". Otherwise the highest level allowed is 99214, even for surgical decisions or severe disease
 Output as: "E/M level: [code]" followed by a 2-3 sentence paragraph defending the chosen level.
 
 When AMD is present, the justification MUST reference one or more of the following as appropriate:
 - OCTA reviewed and interpreted independently by the treating physician
-- Multimodal imaging reviewed including OCTA and/or fundus photography
 - New or established diagnosis of neovascular AMD representing a chronic condition with high risk of progression
 - Initiation or continuation of anti-VEGF therapy representing prescription drug management with monitoring
 - Independent interpretation of imaging data informing treatment decision
@@ -708,7 +650,7 @@ When diabetes/diabetic retinopathy is present, the justification MUST reference 
 - Patient counseled on critical importance of follow-up given risk of permanent vision loss if lost to follow-up
 
 For all retina patients, also consider referencing:
-- Independent review and interpretation of diagnostic imaging (OCTA, fundus photography, fluorescein angiography if performed)
+- Independent review and interpretation of diagnostic imaging (name only the imaging allowed by the IMAGING RULE)
 - Number and complexity of problems addressed at this encounter
 - High risk of management given potential for irreversible vision loss
 
@@ -757,6 +699,14 @@ Hydroxychloroquine toxicity screening:
 
 For any diagnosis not explicitly listed above, use clinical judgment to generate an appropriately formatted note entry using the same minimal bullet style, and generate an appropriate plan entry.
 
+LENGTH: Keep the note concise; slightly fuller wording is acceptable where it improves clarity, but never add findings, history or discussions not supported by the input or these rules.
+
+IMAGING RULE (established patient) - applies to the note, the E/M justification and the billing section:
+- By default, only OCTA was obtained: write "OCTA was reviewed" and do not use the word "multimodal"
+- Use "multimodal imaging" only if the input mentions two or more imaging modalities, and name them
+- If the input mentions a single modality other than OCTA, name only that one
+- Only suggest imaging CPT codes for imaging obtained under this rule
+
 APPLY ALL THE SAME DIAGNOSIS-SPECIFIC FORMAT RULES AND PLAN LOGIC as for new patients, including:
 - If the input contains a social history section labelled "SH:" or "# SH" or "Social history", reproduce it VERBATIM in the note under the heading "# SH" — do not paraphrase, summarise, or alter any wording
 - T2DM format with diagnosed year (*** if unknown), A1c (*** if unknown), counseled on importance of BP/BG control
@@ -774,15 +724,17 @@ RULES:
 - Do NOT change any clinical facts, diagnoses, findings, drug names, laterality, or measurements
 - Do NOT change the overall structure or section headers (# headings, Plan:, E/M level:, Return in X weeks)
 - Vary BOTH word choice AND sentence structure: reorder clauses, restructure bullet points, combine or split sentences where natural, vary the order of details within a bullet where clinically equivalent
-- Use synonymous clinical terms freely (e.g. "noted" / "identified" / "observed" / "demonstrated", "consistent with" / "in keeping with" / "suggestive of", "recommended" / "advised" / "discussed", "counseled" / "educated", "proceeding with" / "plan to proceed with")
+- Use synonymous clinical terms freely (e.g. "noted" / "identified" / "observed" / "demonstrated", "consistent with" / "in keeping with", "recommended" / "advised", "counseled" / "educated", "proceeding with" / "plan to proceed with")
 - Vary the E/M justification paragraph substantially — same clinical argument, different sentence construction
 - The billing section after ---BILLING--- should remain completely unchanged
+- Reproduce any "# SH" social history section VERBATIM
+- Do not add or remove findings, counseling, risks, consent statements or recommendations
+- Keep the imaging named exactly as written (never turn "OCTA" into "multimodal imaging" or the reverse)
+- Do not change the certainty of any statement (e.g. "consistent with" must not become "possible", and "discussed" must not become "recommended")
 - Output the full note with the same sections in the same order
 - No preamble, no explanation, no markup`;
 
     // ── ESTABLISHED PATIENT STATE ───────────────────────────────────────────
-    let estMediaRecorder = null, estAudioChunks = [], estIsRecording = false;
-    let estTimerInterval = null, estSeconds = 0;
 
     function switchTab(tab) {
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -797,62 +749,6 @@ RULES:
         overlay.style.background = 'rgba(10,25,60,0.45)';
       } else {
         overlay.style.background = 'rgba(8,45,20,0.50)';
-      }
-    }
-
-    async function toggleEstMic() {
-      if (!estIsRecording) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          estMediaRecorder = new MediaRecorder(stream);
-          estAudioChunks = [];
-          estMediaRecorder.ondataavailable = e => estAudioChunks.push(e.data);
-          estMediaRecorder.onstop = async () => {
-            stream.getTracks().forEach(t => t.stop());
-            setEstStatus(true, 'Transcribing...');
-            const blob = new Blob(estAudioChunks, { type: 'audio/webm' });
-            const reader = new FileReader();
-            reader.onload = async () => {
-              const b64 = reader.result.split(',')[1];
-              const key = getKey();
-              if (!key) { setEstStatus(false, 'Add your API key first.'); return; }
-              try {
-                const res = await fetch('https://api.anthropic.com/v1/messages', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-                  body: JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 500, messages: [{ role: 'user', content: [
-                    { type: 'text', text: 'Transcribe this retina specialist clinical dictation verbatim. Return only the transcription.' },
-                    { type: 'image', source: { type: 'base64', media_type: 'audio/webm', data: b64 } }
-                  ]}]})
-                });
-                const data = await res.json();
-                const t = (data.content||[]).map(x=>x.text||'').join('');
-                const cur = document.getElementById('est-assessment').value;
-                document.getElementById('est-assessment').value = cur ? cur + '\n' + t : t;
-                setEstStatus(false, 'Transcription added.');
-              } catch(e) { setEstStatus(false, 'Transcription failed.'); }
-            };
-            reader.readAsDataURL(blob);
-          };
-          estMediaRecorder.start();
-          estIsRecording = true; estSeconds = 0;
-          document.getElementById('estMicBtn').classList.add('recording');
-          document.getElementById('estMicLabel').textContent = 'Stop';
-          document.getElementById('estTimer').classList.add('visible');
-          estTimerInterval = setInterval(() => {
-            estSeconds++;
-            const m = Math.floor(estSeconds/60), s = estSeconds%60;
-            document.getElementById('estTimer').textContent = m+':'+(s<10?'0':'')+s;
-          }, 1000);
-        } catch(e) { setEstStatus(false, 'Microphone access denied.'); }
-      } else {
-        clearInterval(estTimerInterval);
-        estMediaRecorder.stop();
-        estIsRecording = false;
-        document.getElementById('estMicBtn').classList.remove('recording');
-        document.getElementById('estMicLabel').textContent = 'Record';
-        document.getElementById('estTimer').classList.remove('visible');
-        setEstStatus(false, '');
       }
     }
 
@@ -873,17 +769,17 @@ RULES:
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 1500, system: estSystemWithDate, messages: [{ role: 'user', content: assessment }] })
+          body: JSON.stringify({ model: 'claude-sonnet-5-5', thinking: { type: 'between_tools' }, output_config: { effort: 'medium' }, max_tokens: 4000, system: estSystemWithDate, messages: [{ role: 'user', content: assessment }] })
         });
         const data = await res.json();
         if (data.error) { setEstStatus(false, 'API error: ' + data.error.message); btn.disabled = false; return; }
-        const full = (data.content||[]).map(b=>b.text||'').join('');
+        const full = (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
         const parts = full.split('---BILLING---');
         document.getElementById('estPlanText').textContent = parts[0].trim();
         document.getElementById('estBillingText').textContent = parts[1] ? parts[1].trim() : '';
         document.getElementById('estPlanOut').style.display = 'block';
         document.getElementById('estOutputActions').style.display = 'flex';
-        setEstStatus(false, '');
+        setEstStatus(false, data.stop_reason === 'max_tokens' ? 'Warning: output was cut off. Check the note and billing before use.' : unrequestedLevel5(assessment, full) ? LEVEL5_WARNING : '');
       } catch(e) { setEstStatus(false, 'Request failed — check your API key.'); }
       btn.disabled = false;
     }
@@ -900,17 +796,17 @@ RULES:
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 1500, system: OPTIMIZE_PROMPT,
+          body: JSON.stringify({ model: 'claude-sonnet-5-5', thinking: { type: 'between_tools' }, output_config: { effort: 'medium' }, max_tokens: 4000, system: OPTIMIZE_PROMPT,
             messages: [{ role: 'user', content: currentNote + '\n\n---BILLING---\n' + currentBilling }]
           })
         });
         const data = await res.json();
         if (data.error) { setEstStatus(false, 'API error: ' + data.error.message); return; }
-        const full = (data.content||[]).map(b=>b.text||'').join('');
+        const full = (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
         const parts = full.split('---BILLING---');
         document.getElementById('estPlanText').textContent = parts[0].trim();
         if (parts[1]) document.getElementById('estBillingText').textContent = parts[1].trim();
-        setEstStatus(false, 'Phrasing updated.');
+        setEstStatus(false, data.stop_reason === 'max_tokens' ? 'Warning: output was cut off. Check the note and billing before use.' : 'Phrasing updated.');
       } catch(e) { setEstStatus(false, 'Request failed.'); }
       document.getElementById('estOutputActions').querySelectorAll('button').forEach(b => b.disabled = false);
     }
